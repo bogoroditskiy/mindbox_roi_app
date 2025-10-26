@@ -98,7 +98,7 @@ const Collapsible=({title,open,onToggle,children})=>{
 const LevelBox=({title,children})=> (<div className="rounded-xl border border-slate-200 p-3"><div className="text-slate-500 text-xs mb-2">{title}</div><div className="space-y-1">{children}</div></div>);
 
 // ===== ScenarioCard
-const ScenarioCard=({title,data,currency,show1,show2,show3,showOnline,onlineSharePct,hoverKey,setHoverKey})=>{
+const ScenarioCard=({title,data,currency,show1,show2,show3,showOnline,onlineSharePct,hoverKey,hoverDeps,setHoverKey})=>{
   const renderValue = (key)=>{
     const val = data[key];
     if (["retention12","churn12","margin","churnM"].includes(key)) return pctFmt(val);
@@ -106,9 +106,9 @@ const ScenarioCard=({title,data,currency,show1,show2,show3,showOnline,onlineShar
     return (key==="aov"||key==="aovLoyal"||key==="revenue"||key==="loyalRevenue"||key==="grossProfit"||key==="ltvRevenue"||key==="ltvProfit"||key==="arpuYear"||key==="arpuMonth") ? `${fmtInt(val)} ${currency}` : fmtInt(val);
   };
   const Row = ({idKey,label, value, pctRightOfLabel}) => {
-    const deps = expandDeps(hoverKey);
+    const deps = hoverDeps;
     const isSelf = hoverKey===idKey;
-    const isSource = hoverKey && deps.has(idKey) && !isSelf;
+    const isSource = hoverKey && deps && deps.has(idKey) && !isSelf;
     const cls = isSelf? 'bg-green-50 ring-1 ring-green-300' : (isSource? 'bg-yellow-50 ring-1 ring-yellow-300' : '');
     return (
       <div className={`flex items-baseline justify-between py-1 px-2 rounded-lg transition-colors ${cls}`}
@@ -226,7 +226,12 @@ export default function App(){
     const consInp={...draftInputs, ordersTotal:Math.round(draftInputs.ordersTotal*(1+draftInputs.conservativeGrowthPct)), customersTotal:Math.round(draftInputs.customersTotal*Math.pow(1+g,12)), active:Math.round(draftInputs.active*Math.pow(1+g,12))};
     const mbInp={...draftInputs, ordersTotal:Math.round(draftInputs.ordersTotal*(1+draftInputs.mindboxGrowthPct)), customersTotal:Math.round(draftInputs.customersTotal*Math.pow(1+g,12)), active:Math.round(draftInputs.active*Math.pow(1+g*1.2,12))};
     const cons=deriveKpis(consInp), mb=deriveKpis(mbInp);
-    return { ly:{...ly,active:draftInputs.active,customersTotal:draftInputs.customersTotal}, cons:{...cons,active:consInp.active,customersTotal:consInp.customersTotal}, mb:{...mb,active:mbInp.active,customersTotal:mbInp.customersTotal} };
+    const baseFields={aov:draftInputs.aov, margin:draftInputs.margin};
+    return {
+      ly:{...ly,active:draftInputs.active,customersTotal:draftInputs.customersTotal,...baseFields},
+      cons:{...cons,active:consInp.active,customersTotal:consInp.customersTotal,...baseFields},
+      mb:{...mb,active:mbInp.active,customersTotal:mbInp.customersTotal,...baseFields}
+    };
   },[draftInputs]);
 
   const addedRevenue=Math.max(0,scen.mb.revenue-scen.cons.revenue);
@@ -238,6 +243,7 @@ export default function App(){
   const mbUplifts=useMemo(()=> monthlyUpliftsMB(draftInputs.mindboxGrowthPct),[draftInputs.mindboxGrowthPct]);
   const addedProfitByMonth=useMemo(()=> simulateAddedProfitYear(draftInputs),[draftInputs]);
   const breakevenMonths=useMemo(()=> findBreakevenMonth(addedProfitByMonth,draftInputs.licenseCost,draftInputs.implCost,36),[addedProfitByMonth,draftInputs.licenseCost,draftInputs.implCost]);
+  const hoverDeps=useMemo(()=> hoverKey ? expandDeps(hoverKey) : new Set(),[hoverKey]);
 
   const sRef=useRef(null); const [sl,setSl]=useState(0); const [smax,setSmax]=useState(0); const [chartW,setChartW]=useState(1308);
   const recalc=()=>{ const el=sRef.current; if(!el) return; setSmax(Math.max(0,el.scrollWidth-el.clientWidth)); setSl(el.scrollLeft); setChartW(1308); };
@@ -328,12 +334,12 @@ export default function App(){
 
           {/* Столбцы */}
           {showFact && (
-            <ScenarioCard title={`Прошлый год (факт)`} data={{...deriveKpis(draftInputs), aov: draftInputs.aov, margin: draftInputs.margin}} currency={draftInputs.currency} show1={showL1} show2={showL2} show3={showL3} showOnline={chWeb||chApp} onlineSharePct={form.onlineSharePct} hoverKey={hoverKey} setHoverKey={setHoverKey} />
+            <ScenarioCard title={`Прошлый год (факт)`} data={scen.ly} currency={draftInputs.currency} show1={showL1} show2={showL2} show3={showL3} showOnline={chWeb||chApp} onlineSharePct={form.onlineSharePct} hoverKey={hoverKey} hoverDeps={hoverDeps} setHoverKey={setHoverKey} />
           )}
           {showBAU && (
-            <ScenarioCard title={`Консервативный рост`} data={{...deriveKpis({...draftInputs, ordersTotal: Math.round(draftInputs.ordersTotal*(1+draftInputs.conservativeGrowthPct))}), aov: draftInputs.aov, margin: draftInputs.margin}} currency={draftInputs.currency} show1={showL1} show2={showL2} show3={showL3} showOnline={chWeb||chApp} onlineSharePct={form.onlineSharePct} hoverKey={hoverKey} setHoverKey={setHoverKey} />
+            <ScenarioCard title={`Консервативный рост`} data={scen.cons} currency={draftInputs.currency} show1={showL1} show2={showL2} show3={showL3} showOnline={chWeb||chApp} onlineSharePct={form.onlineSharePct} hoverKey={hoverKey} hoverDeps={hoverDeps} setHoverKey={setHoverKey} />
           )}
-          <ScenarioCard title={`Следующий год, с Mindbox`} data={{...deriveKpis({...draftInputs, ordersTotal: Math.round(draftInputs.ordersTotal*(1+draftInputs.mindboxGrowthPct))}), aov: draftInputs.aov, margin: draftInputs.margin}} currency={draftInputs.currency} show1={showL1} show2={showL2} show3={showL3} showOnline={chWeb||chApp} onlineSharePct={form.onlineSharePct} hoverKey={hoverKey} setHoverKey={setHoverKey} />
+          <ScenarioCard title={`Следующий год, с Mindbox`} data={scen.mb} currency={draftInputs.currency} show1={showL1} show2={showL2} show3={showL3} showOnline={chWeb||chApp} onlineSharePct={form.onlineSharePct} hoverKey={hoverKey} hoverDeps={hoverDeps} setHoverKey={setHoverKey} />
 
           {/* Эффект */}
           <div className="inline-block align-top rounded-2xl border-2 border-green-600 bg-white shadow-sm p-5 space-y-3 w-[380px] md:w-[420px]">
